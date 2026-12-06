@@ -1,0 +1,13 @@
+# Bật HTTPS:  docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+# Cần có sẵn chứng chỉ Let's Encrypt cho tên miền trong biến DOMAIN (xem README).
+
+services:
+  web:
+    environment:
+      DOMAIN: ${DOMAIN:?Chua dat DOMAIN trong file .env}
+    ports:
+      - '443:443'
+    volumes:
+      - ./nginx/cham-https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro

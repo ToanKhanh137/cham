@@ -1,0 +1,47 @@
+# Chạy cả hệ thống:  docker compose up -d --build
+# Cần file .env ở cùng thư mục (xem .env.example).
+
+services:
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    # không mở cổng ra ngoài, chỉ server trong cùng mạng Docker gọi được
+
+  server:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    environment:
+      NODE_ENV: production
+      MONGO_URI: mongodb://mongo:27017/cham
+      JWT_SECRET: ${JWT_SECRET:?Chua dat JWT_SECRET trong file .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      GUEST_RATE_LIMIT: ${GUEST_RATE_LIMIT:-600}
+    # mỗi kết nối là một file descriptor, mặc định của container không đủ cho 1000 người
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    # cho server kịp lưu tranh các phòng đang chơi trước khi bị tắt
+    stop_grace_period: 20s
+
+  web:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - '${HTTP_PORT:-80}:80'
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+
+volumes:
+  mongo-data:
