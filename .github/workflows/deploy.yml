@@ -1,0 +1,28 @@
+name: Deploy
+
+# chạy sau khi CI trên main qua, hoặc bấm tay trong tab Actions
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    # chưa có máy chủ (chưa đặt biến DEPLOY_HOST trong Settings > Variables) thì bỏ qua
+    if: ${{ vars.DEPLOY_HOST != '' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      # cần biến DEPLOY_HOST, DEPLOY_USER và secret DEPLOY_SSH_KEY; repo clone sẵn ở ~/cham trên máy chủ
+      - uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ vars.DEPLOY_HOST }}
+          username: ${{ vars.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            set -e
+            cd ~/cham
+            git pull --ff-only
+            docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+            docker image prune -f

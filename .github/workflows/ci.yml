@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
+    env:
+      MONGO_URI: mongodb://localhost:27017/cham_ci
+      ADMIN_PASSWORD: mat-khau-chi-dung-trong-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Test luật chơi
+        run: npm test
+      - name: Chạy thử các luồng chính trên server thật
+        run: |
+          npm run seed
+          node src/server.js &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:4000/api/health > /dev/null && break
+            sleep 1
+          done
+          npm run smoke
+
+  client:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
