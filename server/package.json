@@ -1,0 +1,33 @@
+{
+  "name": "cham-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Máy chủ của Chấm: API + Socket.IO",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "dev:mem": "nodemon scripts/dev-mem.js",
+    "test": "node --test \"test/*.test.js\"",
+    "seed": "node scripts/seed.js",
+    "smoke": "node scripts/smoke.js",
+    "loadtest": "node scripts/loadtest.js"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.4",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.12.1",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^11.3.0",
+    "nodemon": "^3.1.14",
+    "socket.io-client": "^4.8.4"
+  }
+}
