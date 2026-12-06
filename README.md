@@ -1,0 +1,101 @@
+# Chấm
+
+Tranh pixel cộng tác thời gian thực, có minigame nhiều người chơi.
+BTL môn Công nghệ Web và dịch vụ trực tuyến (IT4409), kỳ 2026.1, nhóm 29.
+
+Mỗi người đặt một ô màu rồi chờ vài giây mới được đặt tiếp, cả phòng thấy ngay. Ai cũng mở được phòng riêng, mời người khác vào bằng mã / link / QR rồi chơi:
+
+- **Tự do**: vẽ chung, không thắng thua.
+- **Chiếm đất**: 2–4 đội xuất phát từ các góc, chỉ đặt được ô kề ô đội mình. Hết giờ đội giữ nhiều ô nhất thắng.
+- **Chép tranh**: các đội chép cùng một tranh mẫu, khớp 100% trước thì thắng, tô lem bị trừ điểm.
+
+Ý tưởng tranh chung lấy cảm hứng từ r/place.
+
+## Thành viên
+
+| Họ tên | MSSV |
+|---|---|
+| Nguyễn Khánh Toàn | 20235847 |
+| Đào Nhật Hưng | 20235737 |
+| Trần Việt Gia Khánh | 20235756 |
+| Trịnh Ngọc Hoàng Nam | 20235793 |
+
+## Công nghệ
+
+React + Vite + Canvas, Socket.IO, Node.js + Express, MongoDB + Mongoose, JWT + bcrypt, Docker + Nginx, GitHub Actions.
+
+## Chạy ở máy
+
+Cần Node.js 22 trở lên.
+
+```bash
+# cửa sổ 1
+cd server
+npm install
+npm run dev:mem
+
+# cửa sổ 2
+cd client
+npm install
+npm run dev
+```
+
+Mở http://localhost:5173. `dev:mem` tự dựng MongoDB nên không cần cài Mongo, lần đầu chạy hơi lâu vì phải tải về. Tài khoản admin để thử: `admin` / `chamadmin123`.
+
+Máy có sẵn MongoDB thì chép `server/.env.example` thành `server/.env`, sửa `MONGO_URI`, rồi `npm run seed` và `npm run dev`.
+
+## Thư mục
+
+```
+client/src
+  components/   PixelBoard (vùng vẽ) và mấy component dùng chung
+  room/         màn phòng chơi: sảnh chờ, màn chơi, kết quả, useRoom (đồng bộ tranh)
+  pages/        các trang còn lại
+  lib/          bảng màu, giải mã gói nhị phân, kiểm tra luật phía client
+server/src
+  game/         lõi game, không phụ thuộc Express/Socket.IO
+    modes/      mỗi chế độ một file luật
+  sockets/      sự kiện Socket.IO
+  controllers/, routes/, models/, middlewares/, utils/
+server/scripts  seed, dev-mem, smoke, loadtest
+server/test     test luật chơi
+```
+
+Thêm chế độ mới: viết một file trong `server/src/game/modes/` cùng dạng với 3 file đang có, khai báo ở `modes/index.js`, thêm mô tả ở `client/src/lib/modes.js`.
+
+## Test
+
+```bash
+cd server
+npm test          # test luật chơi, không cần database
+npm run smoke     # chạy thử các luồng chính trên server đang chạy ở cổng 4000
+```
+
+Tải thử (server phải chạy với `GUEST_RATE_LIMIT=5000`):
+
+```bash
+npm run loadtest -- --clients 1000 --seconds 60
+```
+
+| Lần chạy | Máy chủ | Số bot | Vào được | Trễ p50 / p95 / p99 (ms) | Event loop p99 (ms) | RAM (MB) |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+## Deploy
+
+Máy ảo Linux có Docker:
+
+```bash
+git clone <repo> ~/cham && cd ~/cham
+cp .env.example .env        # điền JWT_SECRET, ADMIN_PASSWORD
+docker compose up -d --build
+docker compose exec server node scripts/seed.js
+```
+
+HTTPS: trỏ tên miền về máy ảo, lấy chứng chỉ bằng `certbot certonly --standalone -d <ten-mien>`, điền `DOMAIN` vào `.env` rồi chạy
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+```
+
+GitHub Actions: `ci.yml` chạy test, smoke test, lint và build mỗi lần push. `deploy.yml` tự deploy sau khi CI trên `main` qua, cần đặt biến `DEPLOY_HOST`, `DEPLOY_USER` và secret `DEPLOY_SSH_KEY` trong Settings của repo.
