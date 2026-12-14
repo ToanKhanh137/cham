@@ -17,6 +17,9 @@ const config = {
   // chạy tải thử nhớ nâng GUEST_RATE_LIMIT (1000 bot chung 1 IP)
   loginRateLimit: Number(process.env.LOGIN_RATE_LIMIT) || 30,
   guestRateLimit: Number(process.env.GUEST_RATE_LIMIT) || 600,
+
+  // phòng Tự do chỉ giữ chừng này giờ lịch sử để tua, cũ hơn thì gộp thành tranh nền
+  historyKeepHours: Number(process.env.HISTORY_KEEP_HOURS) || 6,
 };
 
 if (isProd && !process.env.JWT_SECRET) {

@@ -4,9 +4,12 @@ import store, { drain, forgetQueue } from './store.js';
 import Room from '../models/Room.js';
 import Match from '../models/Match.js';
 import PixelBatch from '../models/PixelBatch.js';
+import config from '../config/index.js';
 
 const FLUSH_MS = 100; // 10 gói/giây mỗi phòng
 const IDLE_MS = 10 * 60 * 1000;
+const KEEP_MS = config.historyKeepHours * 60 * 60 * 1000;
+const TRIM_EVERY = 30 * 60 * 1000;
 
 export class RoomManager {
   constructor() {
@@ -118,6 +121,14 @@ export class RoomManager {
   sweep() {
     const now = Date.now();
     for (const [code, game] of this.rooms) {
+      // ván không giới hạn giờ (phòng Tự do) thì nửa tiếng gộp lịch sử cũ 1 lần
+      if (game.status === 'playing' && !game.endsAt) {
+        const cut = now - game.startedAt - KEEP_MS;
+        if (cut - game.trimmedTo >= TRIM_EVERY) {
+          game.trimmedTo = cut;
+          store.trimHistory(game, cut);
+        }
+      }
       if (game.online > 0 || now - game.idleSince < IDLE_MS) continue;
       if (game.status === 'playing') {
         if (game.endsAt) continue;

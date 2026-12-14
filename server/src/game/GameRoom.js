@@ -60,6 +60,7 @@ export default class GameRoom {
     this.startedAt = 0;
     this.endsAt = 0;
     this.result = null;
+    this.trimmedTo = 0;
     this.idleSince = Date.now();
     this.resetLive();
   }
@@ -186,6 +187,7 @@ export default class GameRoom {
     this.startedAt = now;
     this.endsAt = this.config.durationSec ? now + this.config.durationSec * 1000 : 0;
     this.result = null;
+    this.trimmedTo = 0;
     this.matchId = this.store.newId();
     this.mode.setup(this);
 
@@ -410,6 +412,7 @@ export default class GameRoom {
     this.round = match.round;
     this.startedAt = match.startedAt.getTime();
     this.endsAt = match.endsAt ? match.endsAt.getTime() : 0;
+    this.trimmedTo = match.replayFrom || 0;
     this.board.load(match.board, match.owners);
 
     // server tắt ngang thì tranh lưu cuối có thể cũ tới 15s, đắp nốt các ô trong lịch sử ghi sau đó
