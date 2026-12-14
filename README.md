@@ -13,11 +13,11 @@ Mỗi người đặt một ô màu rồi chờ vài giây mới được đặt
 
 ## Thành viên
 
-| Họ tên | MSSV |
-|---|---|
-| Nguyễn Khánh Toàn | 20235847 |
-| Đào Nhật Hưng | 20235737 |
-| Trần Việt Gia Khánh | 20235756 |
+| Họ tên               | MSSV     |
+| -------------------- | -------- |
+| Nguyễn Khánh Toàn    | 20235847 |
+| Đào Nhật Hưng        | 20235737 |
+| Trần Việt Gia Khánh  | 20235756 |
 | Trịnh Ngọc Hoàng Nam | 20235793 |
 
 ## Công nghệ
@@ -108,3 +108,5 @@ docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
 ```
 
 GitHub Actions: `ci.yml` chạy test, smoke test, lint và build mỗi lần push. `deploy.yml` tự deploy sau khi CI trên `main` qua, cần đặt biến `DEPLOY_HOST`, `DEPLOY_USER` và secret `DEPLOY_SSH_KEY` trong Settings của repo.
+
+Khi có push vào main, GitHub Actions chạy CI. Nếu CI thành công, workflow Deploy kết nối VM qua Tailscale và SSH, cập nhật đúng commit, chạy Docker Compose với cấu hình HTTPS rồi kiểm tra /api/health. Các biến và khóa triển khai được quản lý trong GitHub Actions Variables/Secrets.
