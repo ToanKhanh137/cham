@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import manager from '../game/roomManager.js';
+import gameModes from '../game/modes/index.js';
 import { readToken, requireAuth, requireUser, requireAdmin } from '../middlewares/auth.js';
 import { loginLimiter, guestLimiter } from '../middlewares/rateLimit.js';
 import * as auth from '../controllers/auth.controller.js';
@@ -43,6 +44,7 @@ router.post('/auth/guest', guestLimiter, auth.guest);
 router.use(readToken);
 
 router.get('/auth/me', requireAuth, auth.me);
+router.get('/modes', (req, res) => res.json(Object.keys(gameModes)));
 
 router.get('/rooms', rooms.listPublicRooms);
 router.post('/rooms', requireUser, rooms.createRoom);

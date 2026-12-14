@@ -21,7 +21,7 @@ export default class BoardModel {
 
   set(index, color) {
     this.cells[index] = color;
-    this.changed();
+    this.changed([(index << 8) | (color & 0xff)]);
   }
 
   // pixels: (vị trí << 8 | màu)
@@ -31,7 +31,7 @@ export default class BoardModel {
       const index = pixels[i] >>> 8;
       if (index < cells.length) cells[index] = pixels[i] & 0xff;
     }
-    this.changed();
+    if (pixels.length > 0) this.changed(pixels);
   }
 
   subscribe(listener) {
@@ -39,7 +39,7 @@ export default class BoardModel {
     return () => this.listeners.delete(listener);
   }
 
-  changed() {
-    this.listeners.forEach((listener) => listener());
+  changed(pixels) {
+    this.listeners.forEach((listener) => listener(pixels));
   }
 }

@@ -2,15 +2,20 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import http, { errorMessage } from '../api/http.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { modeName } from '../lib/modes.js';
+import { MODES, modeName } from '../lib/modes.js';
 import Logo from '../components/Logo.jsx';
 import useRoom from './useRoom.js';
 import Lobby from './Lobby.jsx';
 import Game from './Game.jsx';
+import RulesGuide from './RulesGuide.jsx';
 import './room.css';
 
 export default function RoomPage() {
   const code = useParams().code.toUpperCase();
+  return <RoomEntry key={code} code={code} />;
+}
+
+function RoomEntry({ code }) {
   const { user, loading } = useAuth();
   const [info, setInfo] = useState(null);
   const [error, setError] = useState('');
@@ -50,8 +55,13 @@ function Session({ code }) {
   if (room.status === 'closed') {
     return <Notice title="Phòng đã đóng" text="Chủ phòng vừa đóng phòng này. Cảm ơn bạn đã chơi!" />;
   }
-  if (room.status === 'lobby') return <Lobby session={session} />;
-  return <Game session={session} />;
+  const mode = MODES[room.mode];
+  return (
+    <>
+      {room.status === 'lobby' ? <Lobby session={session} /> : <Game session={session} />}
+      {mode && room.status !== 'ended' && <RulesGuide key={mode.id} mode={mode} />}
+    </>
+  );
 }
 
 function GuestGate({ info }) {
