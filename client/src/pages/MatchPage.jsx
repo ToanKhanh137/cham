@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import http, { errorMessage } from '../api/http.js';
 import BoardModel from '../lib/BoardModel.js';
-import { decodeReplay } from '../lib/protocol.js';
+import { base64ToBytes, decodeReplay } from '../lib/protocol.js';
 import { modeName } from '../lib/modes.js';
 import { PALETTE, textOn } from '../lib/palette.js';
 import { clock, dateTime, duration, number } from '../lib/format.js';
@@ -46,20 +46,23 @@ function Replay({ match, replay }) {
   const { frames } = replay;
   const total = Math.max(1000, match.endedAt ? new Date(match.endedAt) - new Date(match.startedAt) : 0, frames.at(-1)?.t ?? 0);
 
+  // phòng Tự do mở lâu thì phần đầu đã gộp thành tranh nền, tua bắt đầu từ replayFrom
+  const from = match.replayFrom || 0;
+  const base = useMemo(() => (match.replayBase ? base64ToBytes(match.replayBase) : null), [match]);
+
   const [model] = useState(() => new BoardModel(match.config.width, match.config.height));
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(total); // chỉ để vẽ thanh trượt, thời gian thật nằm ở clockRef
   // chọn tốc độ để xem hết trận tầm 30s
-  const [speed, setSpeed] = useState(() => SPEEDS.find((s) => total / s <= 30_000) ?? SPEEDS.at(-1));
+  const [speed, setSpeed] = useState(() => SPEEDS.find((s) => (total - from) / s <= 30_000) ?? SPEEDS.at(-1));
 
   const clockRef = useRef(total);
   const applied = useRef(0);
 
-  // tua lui thì xóa trắng rồi vẽ lại từ đầu, vài trăm khung nên vẫn nhanh
+  // tua lui thì về tranh ban đầu (trắng hoặc tranh nền) rồi vẽ lại, vài trăm khung nên vẫn nhanh
   function seek(t) {
     if (applied.current > 0 && frames[applied.current - 1].t > t) {
-      model.reset(match.config.width, match.config.height);
-      applied.current = 0;
+      startOver();
     }
     while (applied.current < frames.length && frames[applied.current].t <= t) {
       model.apply(frames[applied.current].pixels);
@@ -69,7 +72,14 @@ function Replay({ match, replay }) {
     setTime(t);
   }
 
+  function startOver() {
+    if (base) model.load(match.config.width, match.config.height, base);
+    else model.reset(match.config.width, match.config.height);
+    applied.current = 0;
+  }
+
   useEffect(() => {
+    startOver();
     seek(total);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -89,7 +99,7 @@ function Replay({ match, replay }) {
   }, [playing, speed]);
 
   function toggle() {
-    if (!playing && clockRef.current >= total) seek(0);
+    if (!playing && clockRef.current >= total) seek(from);
     setPlaying(!playing);
   }
 
@@ -109,6 +119,7 @@ function Replay({ match, replay }) {
           <p className="room-meta">
             {modeName(match.mode)} · {dateTime(match.startedAt)} · {duration(total)} · {number(match.playerCount)} người chơi
             · {number(replay.total)} lượt đặt ô
+            {from > 0 && ` · phòng mở lâu nên chỉ tua lại được từ phút ${Math.floor(from / 60000)}`}
           </p>
         </div>
         <button type="button" className="btn" onClick={() => downloadPng(model, 'cham-' + match.roomCode)}>
@@ -126,7 +137,7 @@ function Replay({ match, replay }) {
             </button>
             <input
               type="range"
-              min={0}
+              min={from}
               max={total}
               value={time}
               aria-label="Thời điểm trong trận"

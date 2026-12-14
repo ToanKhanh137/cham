@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { RoomManager } from '../src/game/roomManager.js';
-import { drain } from '../src/game/store.js';
+import store, { drain } from '../src/game/store.js';
 import Room from '../src/models/Room.js';
+import Match from '../src/models/Match.js';
+import PixelBatch from '../src/models/PixelBatch.js';
 import { ERR, packPixel } from '../src/game/protocol.js';
 
-// test này cần MongoDB thật (mongodb-memory-server tự dựng), chạy lâu hơn mấy test kia một chút
+// các test cần MongoDB thật (mongodb-memory-server tự dựng): khôi phục phòng, gộp lịch sử
 let mongod;
 
 before(async () => {
@@ -141,4 +143,52 @@ test('tắt ngang lúc đang ghi kết quả thì không chơi tiếp ván đã 
   const back = await newManager().get(doc.code);
   assert.equal(back.status, 'ended');
   assert.equal((await Room.findOne({ code: doc.code })).status, 'ended');
+});
+
+// áp lịch sử lên một tấm tranh, giống trang xem lại làm
+function replayOnto(cells, batches) {
+  for (const b of batches) {
+    for (let off = 0; off + 6 <= b.data.length; off += 6) {
+      const packed = b.data.readUInt32LE(off);
+      cells[packed >>> 8] = packed & 0xff;
+    }
+  }
+  return cells;
+}
+
+test('phòng Tự do mở lâu: lịch sử cũ gộp thành tranh nền, tua từ tranh nền vẫn ra đúng tranh cuối', async () => {
+  const doc = await createRoom('free', { width: 20, height: 20, cooldownMs: 1000, durationSec: 0, teamCount: 0 });
+  const game = newManager().open(doc);
+  const [a, b, c] = ['An', 'Bình', 'Chi'].map((name) => join(game, name));
+  const t0 = game.startedAt;
+
+  game.place(a, packPixel(at(0, 0), 8), t0 + 1000);
+  game.place(b, packPixel(at(1, 0), 9), t0 + 1000);
+  game.flushHistory(t0 + 1000);
+  game.place(a, packPixel(at(0, 0), 10), t0 + 2000); // đè ô cũ
+  game.place(c, packPixel(at(2, 0), 11), t0 + 2000);
+  game.flushHistory(t0 + 2000);
+  game.place(b, packPixel(at(1, 0), 4), t0 + 3000);
+  game.flushHistory(t0 + 3000);
+
+  store.trimHistory(game, 2000);
+  store.trimHistory(game, 1500); // mốc cũ hơn mốc đã gộp thì bỏ qua
+  await drain();
+
+  const match = await Match.findById(game.matchId);
+  assert.equal(match.replayFrom, 2000);
+  assert.deepEqual([...match.replayBase.subarray(0, 3)], [10, 9, 11]);
+  const left = await PixelBatch.find({ match: game.matchId }).sort({ t: 1 });
+  assert.deepEqual(
+    left.map((x) => x.t),
+    [3000]
+  );
+  assert.deepEqual([...replayOnto(Buffer.from(match.replayBase), left)], [...game.board.cells]);
+
+  // gộp tiếp thì chồng lên tranh nền cũ
+  store.trimHistory(game, 3000);
+  await drain();
+  const again = await Match.findById(game.matchId);
+  assert.deepEqual([...again.replayBase], [...game.board.cells]);
+  assert.equal(await PixelBatch.countDocuments({ match: game.matchId }), 0);
 });
