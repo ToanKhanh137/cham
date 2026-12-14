@@ -170,7 +170,6 @@ export function registerSockets(io) {
         const target = room.kick(slot);
         if (!target) return reply({ error: 'Không mời người này ra được' });
         // 1 người có thể mở nhiều tab nên phải ngắt hết
-        // TODO: khách bị mời ra vẫn vào lại được bằng biệt danh khác
         const ids = io.sockets.adapter.rooms.get(room.code) || [];
         for (const id of ids) {
           const other = io.sockets.sockets.get(id);

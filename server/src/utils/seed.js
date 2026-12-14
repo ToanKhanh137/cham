@@ -144,7 +144,8 @@ export async function seed() {
     }
   }
 
-  if ((await Template.estimatedDocumentCount()) === 0) {
+  // không dùng estimatedDocumentCount: số này lấy từ metadata, tắt ngang server thì có thể ra 0 và thêm trùng
+  if (!(await Template.exists({}))) {
     await Template.insertMany(SAMPLES.map(parseSample));
     console.log(`[seed] đã thêm ${SAMPLES.length} tranh mẫu`);
   }
