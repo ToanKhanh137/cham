@@ -134,5 +134,5 @@ Với 1000 bot, không bot nào rớt kết nối, 95% số ô hiện lại tron
 ## 8. Hạn chế và hướng phát triển
 
 - Tranh nằm trong bộ nhớ của một tiến trình nên chưa chạy nhiều server song song được. Muốn mở rộng phải chia phòng ra nhiều tiến trình và dùng Redis để các tiến trình nói chuyện với nhau.
-- Khách không có tài khoản nên bị chủ phòng mời ra vẫn có thể vào lại bằng biệt danh khác.
+- Khách không có tài khoản nên bị chủ phòng mời ra vẫn có thể vào lại nếu xóa cookie hoặc mở tab ẩn danh (đổi biệt danh trên cùng trình duyệt thì vẫn bị chặn, xem báo cáo bảo mật).
 - Số đo tải thử mới làm trên một máy, chưa đo trong điều kiện mạng thật với nhiều thiết bị.
