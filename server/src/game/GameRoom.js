@@ -164,6 +164,7 @@ export default class GameRoom {
   }
 
   kick(slot) {
+    if (!Number.isInteger(slot)) return null;
     const member = this.slots[slot];
     if (!member || member.userId === this.ownerId) return null;
     this.banned.add(member.uid);

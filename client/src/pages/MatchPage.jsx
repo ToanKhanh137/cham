@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import http, { errorMessage } from '../api/http.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import BoardModel from '../lib/BoardModel.js';
 import { base64ToBytes, decodeReplay } from '../lib/protocol.js';
 import { modeName } from '../lib/modes.js';
@@ -17,8 +18,11 @@ export default function MatchPage() {
   const [match, setMatch] = useState(null);
   const [replay, setReplay] = useState(null);
   const [error, setError] = useState('');
+  const { loading } = useAuth();
 
   useEffect(() => {
+    // mở thẳng link / F5: chờ lấy lại token đã, không thì trận phòng riêng báo không xem được
+    if (loading) return;
     let cancelled = false;
     Promise.all([http.get('/matches/' + id), http.get(`/matches/${id}/replay`, { responseType: 'arraybuffer' })])
       .then(([m, r]) => {
@@ -35,7 +39,7 @@ export default function MatchPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, loading]);
 
   if (error) return <p className="form-error">{error}</p>;
   if (!match || !replay) return <p className="page-loading">Đang tải trận...</p>;

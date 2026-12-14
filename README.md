@@ -67,7 +67,7 @@ Thêm chế độ mới: viết một file trong `server/src/game/modes/` cùng 
 
 ```bash
 cd server
-npm test          # test luật chơi, không cần database
+npm test          # test luật chơi, API và khôi phục phòng (tự dựng MongoDB, lần đầu tải hơi lâu)
 npm run smoke     # chạy thử các luồng chính trên server đang chạy ở cổng 4000
 ```
 
