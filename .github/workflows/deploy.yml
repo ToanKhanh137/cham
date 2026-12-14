@@ -33,35 +33,63 @@ jobs:
           tags: tag:ci
 
       - name: Deploy Chấm to Azure VM
-        uses: appleboy/ssh-action@v1
+        shell: bash
         env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          EXPECTED_FP: ${{ vars.DEPLOY_HOST_FINGERPRINT }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KEY_PASSPHRASE: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
           DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-        with:
-          host: ${{ vars.DEPLOY_HOST }}
-          username: ${{ vars.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
-          fingerprint: ${{ vars.DEPLOY_HOST_FINGERPRINT }}
-          envs: DEPLOY_SHA
-          script: |
-            set -eu
-            cd "$HOME/cham"
-            test "$(git branch --show-current)" = main
-            git fetch origin main
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
 
-            if [ "$(git rev-parse FETCH_HEAD)" != "$DEPLOY_SHA" ]; then
-              echo "main đã có commit mới hơn. Chờ CI của commit mới."
-              exit 0
-            fi
+          # Đối chiếu khóa ED25519 với fingerprint đã lấy từ Azure Portal.
+          ssh-keyscan -4 -T 10 -t ed25519 "$DEPLOY_HOST" > "$work/known_hosts"
+          actual_fp=$(ssh-keygen -lf "$work/known_hosts" -E sha256 | awk '{print $2}')
+          if [[ "$actual_fp" != "$EXPECTED_FP" ]]; then
+            echo "::error::Fingerprint ED25519 runner nhận được khác với Azure."
+            echo "Runner: $actual_fp"
+            echo "Azure:  $EXPECTED_FP"
+            exit 1
+          fi
+          echo "Đã xác minh khóa ED25519 của VM."
 
-            git merge --ff-only "$DEPLOY_SHA"
-            test "$(git rev-parse HEAD)" = "$DEPLOY_SHA"
-            sudo -n docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+          # Chuẩn bị khóa đăng nhập. Hỗ trợ cả khóa đã đặt passphrase.
+          printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$work/key"
+          printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$KEY_PASSPHRASE"' > "$work/askpass"
+          chmod 700 "$work/askpass"
+          export SSH_ASKPASS="$work/askpass" SSH_ASKPASS_REQUIRE=force
 
-            curl --fail --silent --show-error \
-              --retry 8 --retry-connrefused --retry-delay 2 \
-              --resolve cham.eastasia.cloudapp.azure.com:443:127.0.0.1 \
-              https://cham.eastasia.cloudapp.azure.com/api/health
+          [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]
+          ssh -T -i "$work/key" \
+            -o IdentitiesOnly=yes \
+            -o PreferredAuthentications=publickey \
+            -o HostKeyAlgorithms=ssh-ed25519 \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$work/known_hosts" \
+            -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" bash -se -- "$DEPLOY_SHA" <<'REMOTE'
+          set -eu
+          sha=$1
+          cd "$HOME/cham"
+          test "$(git branch --show-current)" = main
+          git fetch origin main
 
-            echo
-            echo "Deployed commit: $(git rev-parse --short HEAD)"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$sha" ]; then
+            echo "main đã có commit mới hơn. Chờ lượt CI mới."
+            exit 0
+          fi
+
+          git merge --ff-only "$sha"
+          test "$(git rev-parse HEAD)" = "$sha"
+          sudo -n docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+          curl -fsS --retry 8 --retry-connrefused --retry-delay 2 \
+            --resolve cham.eastasia.cloudapp.azure.com:443:127.0.0.1 \
+            https://cham.eastasia.cloudapp.azure.com/api/health
+          echo
+          echo "Deployed commit: $(git rev-parse --short HEAD)"
+          REMOTE
