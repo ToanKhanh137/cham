@@ -63,15 +63,16 @@ const store = {
     });
   },
 
-  history(matchId, t, data) {
-    PixelBatch.create({ match: matchId, t, data }).catch((err) =>
-      console.error('[store] ghi lịch sử:', err.message)
-    );
+  // cho vào hàng đợi luôn để lúc tắt server drain() chờ được cả lịch sử
+  history(game, t, data) {
+    const matchId = game.matchId;
+    return enqueue(game.code, 'ghi lịch sử', () => PixelBatch.create({ match: matchId, t, data }));
   },
 
-  snapshot(game) {
+  snapshot(game, now = Date.now()) {
     const matchId = game.matchId;
     const update = {
+      snapshotAt: Math.max(0, now - game.startedAt),
       board: game.board.cellsBuffer(),
       owners: game.board.ownerBuffer(),
       players: playersOf(game),
