@@ -4,9 +4,10 @@ import User from '../models/User.js';
 import Session from '../models/Session.js';
 import { badRequest, unauthorized, forbidden } from '../utils/HttpError.js';
 import { text } from '../utils/validate.js';
-import { signAccessToken, signGuestToken, newRefreshToken, hashToken } from '../utils/tokens.js';
+import { signAccessToken, signGuestToken, newRefreshToken, hashToken, newGuestId, GUEST_ID } from '../utils/tokens.js';
 
 const REFRESH_COOKIE = 'cham_rt';
+const GUEST_COOKIE = 'cham_gid';
 const REFRESH_MS = config.refreshTokenDays * 24 * 60 * 60 * 1000;
 const USERNAME = /^[a-z0-9_]{3,20}$/;
 
@@ -114,7 +115,12 @@ export async function logout(req, res) {
 
 export async function guest(req, res) {
   const name = text(req.body.name, 'Biệt danh', { min: 2, max: 20 });
-  res.json({ accessToken: signGuestToken(name), name });
+  // giữ id khách trong cookie httpOnly: bị mời ra rồi xin biệt danh mới vẫn là người cũ,
+  // muốn lách phải xóa cookie / mở ẩn danh. Id ngẫu nhiên 72 bit nên không đoán được id người khác
+  let id = req.cookies[GUEST_COOKIE];
+  if (typeof id !== 'string' || !GUEST_ID.test(id)) id = newGuestId();
+  res.cookie(GUEST_COOKIE, id, { ...cookieOptions, maxAge: 365 * 24 * 60 * 60 * 1000 });
+  res.json({ accessToken: signGuestToken(name, id), name });
 }
 
 export async function me(req, res) {

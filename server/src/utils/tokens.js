@@ -9,10 +9,16 @@ export function signAccessToken(user) {
   });
 }
 
+export const GUEST_ID = /^[A-Za-z0-9_-]{12}$/;
+
+export function newGuestId() {
+  return randomBytes(9).toString('base64url');
+}
+
 // khách không có refresh token, cho sống 12h để chơi hết buổi
-export function signGuestToken(name) {
+export function signGuestToken(name, id = newGuestId()) {
   return jwt.sign({ name, guest: true }, config.jwtSecret, {
-    subject: randomBytes(9).toString('base64url'),
+    subject: id,
     expiresIn: config.guestTokenTtl,
   });
 }

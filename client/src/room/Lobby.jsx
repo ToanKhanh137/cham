@@ -98,9 +98,11 @@ export default function Lobby({ session }) {
               <button type="button" className="btn btn-primary btn-lg" onClick={start} disabled={starting}>
                 Bắt đầu ván
               </button>
-              <button type="button" className="btn" onClick={() => run('room:shuffle')}>
-                Chia đội ngẫu nhiên
-              </button>
+              {mode.hasTeams && (
+                <button type="button" className="btn" onClick={() => run('room:shuffle')}>
+                  Chia đội ngẫu nhiên
+                </button>
+              )}
               <span className="lobby-count">{live.online} người đang ở trong phòng</span>
             </div>
           ) : (

@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 // mỗi bản ghi = các ô đặt trong 1 giây (ghi từng ô thì vài trăm insert/giây)
-// TODO: phòng Tự do mở nhiều ngày thì bảng này phình to, chưa có chỗ dọn
+// phòng Tự do mở lâu thì phần cũ được gộp lại, xem store.trimHistory
 const pixelBatchSchema = new mongoose.Schema({
   match: { type: mongoose.Schema.Types.ObjectId, ref: 'Match', required: true },
   t: { type: Number, required: true }, // ms tính từ lúc bắt đầu ván
