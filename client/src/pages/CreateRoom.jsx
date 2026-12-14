@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import http, { errorMessage } from '../api/http.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { MODES, MODE_LIST } from '../lib/modes.js';
+import { MODES } from '../lib/modes.js';
+import useAvailableModes from '../lib/useAvailableModes.js';
 import Thumb from '../components/Thumb.jsx';
 
 export default function CreateRoom() {
@@ -16,20 +17,26 @@ export default function CreateRoom() {
   const [teams, setTeams] = useState(2);
   const [templateId, setTemplateId] = useState('');
   const [isPublic, setIsPublic] = useState(false);
-  const [templates, setTemplates] = useState([]);
+  const [templates, setTemplates] = useState(null);
+  const [templatesError, setTemplatesError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const mode = MODES[modeId];
+  const modes = useAvailableModes();
 
   useEffect(() => {
+    const controller = new AbortController();
     http
-      .get('/templates')
+      .get('/templates', { signal: controller.signal })
       .then((res) => {
         setTemplates(res.data);
         if (res.data.length > 0) setTemplateId(res.data[0].id);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!controller.signal.aborted) setTemplatesError(errorMessage(err));
+      });
+    return () => controller.abort();
   }, []);
 
   function chooseMode(id) {
@@ -71,7 +78,7 @@ export default function CreateRoom() {
 
       <fieldset className="mode-picker">
         <legend>Chế độ chơi</legend>
-        {MODE_LIST.map((m) => (
+        {modes.map((m) => (
           <label key={m.id} className={m.id === modeId ? 'card mode-option selected' : 'card mode-option'}>
             <input type="radio" name="mode" checked={m.id === modeId} onChange={() => chooseMode(m.id)} />
             <strong>{m.name}</strong>
@@ -139,9 +146,11 @@ export default function CreateRoom() {
         {mode.needsTemplate && (
           <div className="field">
             <span>Tranh mẫu</span>
-            {templates.length === 0 && <p className="hint">Chưa có tranh mẫu nào. Admin thêm ở trang Quản trị.</p>}
+            {templatesError && <p className="form-error" role="status">{templatesError}</p>}
+            {!templates && !templatesError && <p className="hint" role="status">Đang tải tranh mẫu...</p>}
+            {templates?.length === 0 && <p className="hint">Chưa có tranh mẫu nào. Quản trị viên có thể thêm tranh.</p>}
             <div className="template-grid">
-              {templates.map((t) => (
+              {templates?.map((t) => (
                 <label key={t.id} className={t.id === templateId ? 'template-option selected' : 'template-option'}>
                   <input
                     type="radio"

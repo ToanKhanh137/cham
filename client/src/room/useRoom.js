@@ -21,6 +21,7 @@ export default function useRoom(code) {
   const [endsAt, setEndsAt] = useState(0);
   const [connected, setConnected] = useState(false);
   const [fatal, setFatal] = useState(null);
+  const [treasureHint, setTreasureHint] = useState(null);
 
   const socketRef = useRef(null);
   const clockOffset = useRef(0); // giờ server - giờ máy này
@@ -119,6 +120,7 @@ export default function useRoom(code) {
       mySlot = res.you.slot;
       const otherRound = res.state.epoch !== sync.epoch;
       sync.epoch = res.state.epoch;
+      if (otherRound) setTreasureHint(null);
       setYou(res.you);
       showState(res.state);
       setReadyAt(res.you.nextAt - clockOffset.current);
@@ -152,12 +154,20 @@ export default function useRoom(code) {
         sync.ticket++;
         model.reset(state.config.width, state.config.height);
         setReadyAt(0);
+        setTreasureHint(null);
         setYou((y) => y && { ...y, placed: 0 });
       }
       showState(state);
     });
 
     socket.on('score', (data) => setLive((old) => ({ ...old, ...data })));
+
+    // Server gửi riêng cho người vừa đào, cùng epoch của ván hiện tại.
+    socket.on('treasure:hint', (hint) => {
+      if (hint?.epoch === sync.epoch && Number.isInteger(hint.index) && hint.index >= 0) {
+        setTreasureHint(hint);
+      }
+    });
 
     socket.on('members', replaceLobby);
     socket.on('lobby', ({ upsert, remove, online }) => {
@@ -231,5 +241,5 @@ export default function useRoom(code) {
     }
   }, []);
 
-  return { model, room, you, live, members, readyAt, endsAt, connected, fatal, place, send };
+  return { model, room, you, live, members, readyAt, endsAt, connected, fatal, treasureHint, place, send };
 }

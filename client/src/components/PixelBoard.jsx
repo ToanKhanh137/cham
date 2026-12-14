@@ -4,6 +4,7 @@ import { PALETTE, PALETTE_RGBA } from '../lib/palette.js';
 const MAX_SCALE = 64; // px cho 1 ô khi zoom hết cỡ
 const GRID_FROM = 10; // zoom tới mức này mới vẽ lưới
 const DRAG_START = 6; // kéo quá 6px thì tính là kéo tranh, không phải bấm
+const TILE_SIZE = 16;
 
 // lưu ý: vị trí nhìn, ô đang trỏ, tranh... đều để trong ref rồi vẽ bằng requestAnimationFrame.
 // Đừng chuyển sang state, tranh đổi 10 lần/giây là cả component render lại liên tục.
@@ -25,7 +26,10 @@ export default function PixelBoard({
     hover: null,
     selection: null,
     image: null, // canvas ẩn, 1 ô = 1 pixel
+    imageContext: null,
     imageData: null,
+    imagePixels: null,
+    dirtyTiles: new Set(),
     stale: true,
     raf: 0,
     props: {},
@@ -88,19 +92,55 @@ export default function PixelBoard({
       s.image = document.createElement('canvas');
       s.image.width = width;
       s.image.height = height;
-      s.imageData = s.image.getContext('2d').createImageData(width, height);
+      s.imageContext = s.image.getContext('2d');
+      s.imageData = s.imageContext.createImageData(width, height);
+      s.imagePixels = new Uint32Array(s.imageData.data.buffer);
     }
-    const out = new Uint32Array(s.imageData.data.buffer);
-    for (let i = 0; i < cells.length; i++) out[i] = PALETTE_RGBA[cells[i]];
-    s.image.getContext('2d').putImageData(s.imageData, 0, 0);
+    for (let i = 0; i < cells.length; i++) s.imagePixels[i] = PALETTE_RGBA[cells[i]];
+    s.imageContext.putImageData(s.imageData, 0, 0);
+    s.dirtyTiles.clear();
     s.stale = false;
+  }
+
+  function markChangedPixels(pixels) {
+    const { width, cells } = model;
+    const columns = Math.ceil(width / TILE_SIZE);
+    for (const pixel of pixels) {
+      const index = pixel >>> 8;
+      if (index >= cells.length) continue;
+      const color = PALETTE_RGBA[cells[index]];
+      if (s.imagePixels[index] === color) continue;
+      s.imagePixels[index] = color;
+      const row = Math.floor(index / (width * TILE_SIZE));
+      const column = Math.floor((index % width) / TILE_SIZE);
+      s.dirtyTiles.add(row * columns + column);
+    }
+  }
+
+  function flushImage() {
+    if (s.stale) return rebuildImage();
+    const { width, height } = model;
+    const columns = Math.ceil(width / TILE_SIZE);
+    const rows = Math.ceil(height / TILE_SIZE);
+    if (s.dirtyTiles.size * 2 > columns * rows) {
+      s.imageContext.putImageData(s.imageData, 0, 0);
+    } else {
+      for (const tile of s.dirtyTiles) {
+        const x = (tile % columns) * TILE_SIZE;
+        const y = Math.floor(tile / columns) * TILE_SIZE;
+        const tileWidth = Math.min(TILE_SIZE, width - x);
+        const tileHeight = Math.min(TILE_SIZE, height - y);
+        s.imageContext.putImageData(s.imageData, 0, 0, x, y, tileWidth, tileHeight);
+      }
+    }
+    s.dirtyTiles.clear();
   }
 
   function draw() {
     s.raf = 0;
     const canvas = canvasRef.current;
     if (!canvas || !s.size.w) return;
-    if (s.stale) rebuildImage();
+    if (s.stale || s.dirtyTiles.size) flushImage();
 
     const ctx = canvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
@@ -214,12 +254,16 @@ export default function PixelBoard({
     s.stale = true;
     s.fitted = false;
     fit();
-    return model.subscribe(() => {
-      s.stale = true;
+    return model.subscribe((pixels) => {
       if (model.width !== lastW || model.height !== lastH) {
         lastW = model.width;
         lastH = model.height;
+        s.stale = true;
         fit();
+      } else if (!pixels) {
+        s.stale = true;
+      } else if (!s.stale) {
+        markChangedPixels(pixels);
       }
       schedule();
     });
@@ -278,6 +322,7 @@ export default function PixelBoard({
       if (pointers.size === 2) {
         s.selection = null;
         startPinch();
+        schedule();
       } else if (pointers.size === 1) {
         gesture = { type: 'tap', start: p, last: p };
       }
@@ -341,10 +386,11 @@ export default function PixelBoard({
         const rect = normalize(s.selection);
         s.selection = null;
         schedule();
-        if (e.type === 'pointerup') s.props.onSelect(rect);
+        if (e.type === 'pointerup') s.props.onSelect?.(rect);
       }
       // nhấc 1 ngón sau khi chụm 2 ngón thì ngón còn lại không tính là bấm
-      gesture = pointers.size === 1 ? { type: 'pan', last: [...pointers.values()][0] } : null;
+      if (pointers.size >= 2) startPinch();
+      else gesture = pointers.size === 1 ? { type: 'pan', last: [...pointers.values()][0] } : null;
     }
 
     function wheel(e) {
@@ -369,6 +415,7 @@ export default function PixelBoard({
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('lostpointercapture', up);
     canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('wheel', wheel, { passive: false });
     return () => {
@@ -376,6 +423,7 @@ export default function PixelBoard({
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointercancel', up);
+      canvas.removeEventListener('lostpointercapture', up);
       canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('wheel', wheel);
     };
