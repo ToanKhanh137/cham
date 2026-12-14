@@ -3,11 +3,12 @@ import { getMode } from './modes/index.js';
 import store, { drain, forgetQueue } from './store.js';
 import Room from '../models/Room.js';
 import Match from '../models/Match.js';
+import PixelBatch from '../models/PixelBatch.js';
 
 const FLUSH_MS = 100; // 10 gói/giây mỗi phòng
 const IDLE_MS = 10 * 60 * 1000;
 
-class RoomManager {
+export class RoomManager {
   constructor() {
     this.rooms = new Map();
     this.loading = new Map();
@@ -90,9 +91,20 @@ class RoomManager {
       match = await Match.findOne({ room: doc._id }).sort({ startedAt: -1 });
     }
     if (doc.status === 'playing' && !match) doc.status = 'lobby';
+    // tắt ngang đúng lúc đang ghi kết quả: trận đã xong mà phòng chưa kịp đổi trạng thái
+    if (doc.status === 'playing' && match.status === 'ended') {
+      doc.status = 'ended';
+      await Room.updateOne({ code }, { status: 'ended' });
+    }
+
+    let batches = [];
+    if (doc.status === 'playing') {
+      const after = await PixelBatch.find({ match: match._id, t: { $gt: match.snapshotAt ?? -1 } }).sort({ t: 1 });
+      batches = after.map((b) => b.data);
+    }
 
     const game = this.build(doc);
-    if (match) game.restore(match);
+    if (match) game.restore(match, batches);
     if (!game.mode.hasLobby && game.status === 'lobby') game.start();
     return game;
   }
@@ -110,7 +122,7 @@ class RoomManager {
       if (game.status === 'playing') {
         if (game.endsAt) continue;
         game.flushHistory(now);
-        game.saveSnapshot();
+        game.saveSnapshot(now);
       }
       drain().then(() => {
         // lúc chờ ghi có thể có người vào lại
@@ -133,7 +145,7 @@ class RoomManager {
     for (const game of this.rooms.values()) {
       if (game.status !== 'playing') continue;
       game.flushHistory(now);
-      game.saveSnapshot();
+      game.saveSnapshot(now);
     }
     await drain();
   }

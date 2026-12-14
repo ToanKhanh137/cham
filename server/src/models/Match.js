@@ -36,6 +36,7 @@ const matchSchema = new mongoose.Schema(
 
     board: Buffer,
     owners: Buffer,
+    snapshotAt: Number, // ms từ lúc bắt đầu ván tới lần lưu tranh gần nhất
     thumb: { width: Number, height: Number, data: Buffer },
   },
   { timestamps: true }
