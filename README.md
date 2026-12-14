@@ -67,7 +67,7 @@ Thêm chế độ mới: viết một file trong `server/src/game/modes/` cùng 
 
 ```bash
 cd server
-npm test          # test luật chơi, không cần database
+npm test          # test luật chơi, API và khôi phục phòng (tự dựng MongoDB, lần đầu tải hơi lâu)
 npm run smoke     # chạy thử các luồng chính trên server đang chạy ở cổng 4000
 ```
 
@@ -77,9 +77,18 @@ Tải thử (server phải chạy với `GUEST_RATE_LIMIT=5000`):
 npm run loadtest -- --clients 1000 --seconds 60
 ```
 
-| Lần chạy | Máy chủ | Số bot | Vào được | Trễ p50 / p95 / p99 (ms) | Event loop p99 (ms) | RAM (MB) |
-| -------- | ------- | ------ | -------- | ------------------------ | ------------------- | -------- |
-|          |         |        |          |                          |                     |          |
+Kết quả đo ngày 14/12 trên laptop i7-8750H, 8 GB RAM, Windows 10. Server và bot chạy chung một máy (qua localhost), tranh 250×250, mỗi bot chờ 5 giây giữa hai lần đặt.
+
+| Số bot | Thời gian | Vào được | Ô/giây | Trễ p50 / p95 / p99 (ms) | Event loop p99 (ms) | RAM server (MB) |
+|---|---|---|---|---|---|---|
+| 200 | 45 s | 200/200 | 37 | 74 / 125 / 133 | 56 | 106 |
+| 500 | 60 s | 500/500 | 89 | 82 / 134 / 143 | 59 | 149 |
+| 1000 | 60 s | 1000/1000 | 166 | 100 / 150 / 163 | 98 | 220 |
+
+- Không bot nào rớt kết nối giữa chừng. Vài ô bị từ chối là do đặt trùng màu ô đang có, không phải lỗi.
+- Trễ được tính từ lúc bot gửi ô tới lúc chính nó nhận lại ô đó trong gói phát cho cả phòng. Server gộp gói 100 ms một lần nên trung bình đã có sẵn khoảng 50 ms chờ.
+- Trên Windows bộ hẹn giờ có độ phân giải khoảng 15 ms nên event loop lúc không tải cũng đã đo ra khoảng 30 ms.
+- Bot chiếm CPU chung với server nên số đo này hơi bất lợi cho server. Đo trên máy chủ thật với bot chạy từ máy khác: issue #23.
 
 ## Deploy
 

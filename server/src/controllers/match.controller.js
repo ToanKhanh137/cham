@@ -18,8 +18,8 @@ function canView(match, user) {
   return match.players.some((p) => p.uid === user.uid);
 }
 
-async function findViewable(req) {
-  const match = await Match.findById(objectId(req.params.id)).select('-owners -board -thumb');
+async function findViewable(req, select = '-owners -board -thumb') {
+  const match = await Match.findById(objectId(req.params.id)).select(select);
   if (!match) throw notFound('Không tìm thấy trận này');
   if (!canView(match, req.user)) throw forbidden('Bạn không tham gia trận này nên không xem được');
   return match;
@@ -81,15 +81,19 @@ export async function getMatch(req, res) {
     teams: m.teams,
     playerCount: m.players.length,
     top: top.map((p) => ({ slot: p.slot, name: p.name, team: p.team, placed: p.placed })),
+    replayFrom: m.replayFrom || 0,
+    replayBase: m.replayFrom && m.replayBase ? m.replayBase.toString('base64') : null,
   });
 }
 
 // trả nhị phân [t: u32][số ô: u32][các ô 6 byte], đọc bằng cursor ghi thẳng ra response
 export async function getReplay(req, res) {
-  const match = await findViewable(req);
+  const match = await findViewable(req, '-owners -board -thumb -replayBase');
+  const filter = { match: match._id };
+  if (match.replayFrom) filter.t = { $gt: match.replayFrom };
 
   res.set('Content-Type', 'application/octet-stream');
-  const cursor = PixelBatch.find({ match: match._id }).sort({ t: 1 }).cursor();
+  const cursor = PixelBatch.find(filter).sort({ t: 1 }).cursor();
   for await (const batch of cursor) {
     const head = Buffer.allocUnsafe(8);
     head.writeUInt32LE(batch.t, 0);

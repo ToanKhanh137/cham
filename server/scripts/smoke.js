@@ -77,7 +77,8 @@ assert.equal(afterLogout.status, 401, 'đăng xuất rồi thì refresh token đ
 assert.equal((await api('/auth/refresh', { method: 'POST', cookie: 'cham_rt=khong-co-that' })).status, 401);
 step('refresh token được đổi mới mỗi lần dùng, đăng xuất là hết hiệu lực');
 
-const guest = (await api('/auth/guest', { method: 'POST', body: { name: 'Khách thử' } })).data.accessToken;
+const guestRes = await api('/auth/guest', { method: 'POST', body: { name: 'Khách thử' } });
+const guest = guestRes.data.accessToken;
 assert.equal((await api('/rooms', { method: 'POST', token: guest, body: {} })).status, 403);
 assert.equal((await api('/rooms/mine')).status, 401);
 assert.equal((await api('/admin/users', { token: owner })).status, 403);
@@ -211,6 +212,55 @@ const top = await api('/leaderboard');
 assert.equal(top.status, 200);
 assert.ok(top.data.wins.some((u) => u.name === 'Chủ phòng thử'));
 step('bảng xếp hạng có người vừa thắng');
+
+// --- phân quyền: chủ phòng mời ra, admin khóa tài khoản ---
+const kickRoom = await api('/rooms', {
+  method: 'POST',
+  token: owner,
+  body: { name: 'Thử mời ra', mode: 'free', width: 16, height: 16, cooldownMs: 1000, isPublic: false },
+});
+await ask(s1, 'room:join', { code: kickRoom.data.code });
+const g = await ask(s3, 'room:join', { code: kickRoom.data.code });
+assert.ok((await ask(s3, 'room:kick', 0)).error, 'khách không mời người khác ra được');
+const kicked = new Promise((resolve) => s3.once('kicked', resolve));
+assert.deepEqual(await ask(s1, 'room:kick', g.you.slot), { ok: true });
+await kicked;
+assert.ok((await ask(s3, 'room:join', { code: kickRoom.data.code })).error, 'bị mời ra thì không vào lại được');
+// xin biệt danh mới trên cùng trình duyệt (cùng cookie) vẫn bị chặn
+const renamed = await api('/auth/guest', { method: 'POST', body: { name: 'Tên khác' }, cookie: guestRes.cookie });
+const s4 = await connect(renamed.data.accessToken);
+assert.ok((await ask(s4, 'room:join', { code: kickRoom.data.code })).error, 'đổi biệt danh cũng không vào lại được');
+s4.disconnect();
+await api('/rooms/' + kickRoom.data.code, { method: 'DELETE', token: owner });
+step('chủ phòng mời khách ra, khách không vào lại được kể cả đổi biệt danh');
+
+const adminLogin = await api('/auth/login', {
+  method: 'POST',
+  body: { username: process.env.ADMIN_USERNAME || 'admin', password: process.env.ADMIN_PASSWORD || 'chamadmin123' },
+});
+if (adminLogin.status !== 200) {
+  console.log('  - bỏ qua phần admin: không đăng nhập được admin (đặt ADMIN_PASSWORD giống lúc seed)');
+} else {
+  const admin = adminLogin.data.accessToken;
+  assert.equal((await api('/admin/overview', { token: admin })).status, 200);
+  const found = (await api('/admin/users?q=thu_' + suffix, { token: admin })).data;
+  assert.equal(found.length, 1);
+  const userId = found[0].id;
+  const fresh = await api('/auth/login', {
+    method: 'POST',
+    body: { username: 'thu_' + suffix, password: 'matkhau-thu-123' },
+  });
+  const ban = (banned) => api('/admin/users/' + userId, { method: 'PATCH', token: admin, body: { banned } });
+  assert.equal((await ban(true)).status, 200);
+  const blocked = await api('/auth/login', {
+    method: 'POST',
+    body: { username: 'thu_' + suffix, password: 'matkhau-thu-123' },
+  });
+  assert.equal(blocked.status, 403, 'bị khóa thì không đăng nhập được');
+  assert.equal((await api('/auth/refresh', { method: 'POST', cookie: fresh.cookie })).status, 401, 'bị khóa thì mất phiên');
+  assert.equal((await ban(false)).status, 200);
+  step('admin xem tổng quan, tìm và khóa / mở khóa tài khoản');
+}
 
 s1.disconnect();
 s3.disconnect();

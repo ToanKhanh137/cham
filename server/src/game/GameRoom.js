@@ -10,6 +10,7 @@ import {
   encodeBatch,
   encodeSnapshot,
   encodeHistory,
+  HISTORY_ITEM_SIZE,
 } from './protocol.js';
 
 // server đếm cooldown từ lúc nhận gói nên lệch client đúng bằng ping,
@@ -59,6 +60,7 @@ export default class GameRoom {
     this.startedAt = 0;
     this.endsAt = 0;
     this.result = null;
+    this.trimmedTo = 0;
     this.idleSince = Date.now();
     this.resetLive();
   }
@@ -162,6 +164,7 @@ export default class GameRoom {
   }
 
   kick(slot) {
+    if (!Number.isInteger(slot)) return null;
     const member = this.slots[slot];
     if (!member || member.userId === this.ownerId) return null;
     this.banned.add(member.uid);
@@ -185,6 +188,7 @@ export default class GameRoom {
     this.startedAt = now;
     this.endsAt = this.config.durationSec ? now + this.config.durationSec * 1000 : 0;
     this.result = null;
+    this.trimmedTo = 0;
     this.matchId = this.store.newId();
     this.mode.setup(this);
 
@@ -306,7 +310,7 @@ export default class GameRoom {
     if (this.history.length === 0) return;
     const data = encodeHistory(this.history);
     this.history = [];
-    this.store.history(this.matchId, Math.max(0, now - this.startedAt), data);
+    this.store.history(this, Math.max(0, now - this.startedAt), data);
   }
 
   second(now = Date.now()) {
@@ -317,7 +321,7 @@ export default class GameRoom {
       if (this.endsAt && now >= this.endsAt) {
         this.end('timeout', now);
       } else if (++this.sinceSnapshot >= SNAPSHOT_EVERY) {
-        this.saveSnapshot();
+        this.saveSnapshot(now);
       }
     } else if (this.status === 'lobby' && this.touched.size > 0) {
       // sảnh chờ chỉ gửi phần thay đổi mỗi giây, gửi ngay từng lần vào/ra thì cả lớp vào cùng lúc là spam
@@ -333,11 +337,11 @@ export default class GameRoom {
     this.touched.clear();
   }
 
-  saveSnapshot() {
+  saveSnapshot(now = Date.now()) {
     this.sinceSnapshot = 0;
     if (this.status !== 'playing' || this.changes === this.savedChanges) return;
     this.savedChanges = this.changes;
-    this.store.snapshot(this);
+    this.store.snapshot(this, now);
   }
 
   scoreboard() {
@@ -404,12 +408,25 @@ export default class GameRoom {
 
   // khôi phục sau khi server restart
 
-  restore(match) {
+  restore(match, batches = []) {
     this.matchId = match._id;
     this.round = match.round;
     this.startedAt = match.startedAt.getTime();
     this.endsAt = match.endsAt ? match.endsAt.getTime() : 0;
+    this.trimmedTo = match.replayFrom || 0;
     this.board.load(match.board, match.owners);
+
+    // server tắt ngang thì tranh lưu cuối có thể cũ tới 15s, đắp nốt các ô trong lịch sử ghi sau đó
+    let maxSlot = 0;
+    for (const data of batches) {
+      for (let off = 0; off + HISTORY_ITEM_SIZE <= data.length; off += HISTORY_ITEM_SIZE) {
+        const packed = data.readUInt32LE(off);
+        const slot = data.readUInt16LE(off + 4);
+        if (pixelIndex(packed) >= this.board.size) continue;
+        this.board.set(pixelIndex(packed), pixelColor(packed), slot);
+        maxSlot = Math.max(maxSlot, slot);
+      }
+    }
 
     for (const p of match.players) {
       const member = {
@@ -427,6 +444,8 @@ export default class GameRoom {
       this.slots[p.slot] = member;
       this.members.set(member.uid, member);
     }
+    // người vào sau lần lưu cuối không có trong players, chừa slot của họ ra kẻo người mới bị gán trùng
+    while (this.slots.length <= maxSlot) this.slots.push(null);
 
     if (this.status === 'playing') {
       this.mode.setup(this);

@@ -44,6 +44,20 @@ export const MODES = {
     durations: [2, 3, 5, 10],
     defaults: { cooldown: 1.5, duration: 5, teams: 2 },
   },
+  treasure: {
+    id: 'treasure',
+    name: 'Săn kho báu',
+    tagline: 'Tìm kho báu từ các gợi ý',
+    description: 'Bấm vào một ô để đào. Gợi ý nóng hoặc lạnh cho biết bạn đang ở gần hay xa kho báu. Tìm được kho báu để ghi điểm.',
+    hasTeams: false,
+    sizes: [
+      { label: 'Nhỏ · 40×24', width: 40, height: 24 },
+      { label: 'Vừa · 64×40', width: 64, height: 40 },
+    ],
+    cooldowns: [1, 2, 3],
+    durations: [2, 3, 5],
+    defaults: { size: 0, cooldown: 1, duration: 3 },
+  },
 };
 
 export const MODE_LIST = [MODES.free, MODES.territory, MODES.copy];

@@ -19,8 +19,15 @@ import Scoreboard from './Scoreboard.jsx';
 import Result from './Result.jsx';
 import { PlayersModal, ConfirmModal } from './OwnerTools.jsx';
 
+const TREASURE_HINTS = {
+  cold: { label: 'Lạnh', color: '#1464ad' },
+  warm: { label: 'Ấm', color: '#9c5400' },
+  hot: { label: 'Nóng', color: '#c62920' },
+  found: { label: 'Tìm thấy kho báu!', color: '#12713e' },
+};
+
 export default function Game({ session }) {
-  const { model, room, you, live, readyAt, endsAt, connected, place, send } = session;
+  const { model, room, you, live, readyAt, endsAt, connected, treasureHint, place, send } = session;
   const toast = useToast();
   const navigate = useNavigate();
   const boardRef = useRef(null);
@@ -28,14 +35,22 @@ export default function Game({ session }) {
   const [color, setColor] = useState(8);
   const [tool, setTool] = useState('paint'); // paint | inspect | clear
   const [showGhost, setShowGhost] = useState(true);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelStatus, setPanelStatus] = useState(null);
   const [dialog, setDialog] = useState(null); // invite | players | end | close | {clear: rect}
   const [inspected, setInspected] = useState(null);
   const [resultHidden, setResultHidden] = useState(false);
 
   const playing = room.status === 'playing';
+  const panelOpen = panelStatus === room.status;
   const mode = MODES[room.mode];
   const myTeam = you.team >= 0 && room.teams[you.team] ? room.teams[you.team] : null;
+  const hintStyle = playing && room.mode === 'treasure' && Object.hasOwn(TREASURE_HINTS, treasureHint?.level)
+    ? TREASURE_HINTS[treasureHint.level]
+    : null;
+  const { width, height } = room.config;
+  const hintCell = hintStyle && treasureHint.index < width * height
+    ? { x: treasureHint.index % width, y: Math.floor(treasureHint.index / width) }
+    : null;
 
   const template = useMemo(() => {
     const tpl = room.info && room.info.template;
@@ -129,8 +144,10 @@ export default function Game({ session }) {
         <button
           type="button"
           className="btn btn-sm game-panel-toggle"
-          aria-label="Mở bảng điểm"
-          onClick={() => setPanelOpen((v) => !v)}
+          aria-label={panelOpen ? 'Đóng bảng điểm' : 'Mở bảng điểm'}
+          aria-expanded={panelOpen}
+          aria-controls="game-panel"
+          onClick={() => setPanelStatus(panelOpen ? null : room.status)}
         >
           <Icon name="panel" size={16} />
         </button>
@@ -144,7 +161,7 @@ export default function Game({ session }) {
             onPick={pick}
             onSelect={tool === 'clear' ? (rect) => setDialog({ clear: rect }) : undefined}
             previewColor={previewColor}
-            frames={frames}
+            frames={hintCell ? [...frames, { ...hintCell, w: 1, h: 1, color: hintStyle.color }] : frames}
             ghost={ghost}
           />
 
@@ -184,6 +201,11 @@ export default function Game({ session }) {
             </div>
           )}
           {tool === 'clear' && <div className="board-note">Kéo chuột để khoanh vùng cần dọn</div>}
+          {tool === 'paint' && hintCell && (
+            <div className="board-note treasure-hint" style={{ borderColor: hintStyle.color }} role="status">
+              {hintStyle.label} · Ô ({hintCell.x}, {hintCell.y})
+            </div>
+          )}
 
           {room.status === 'ended' && !resultHidden && (
             <div className="result-layer">
@@ -204,7 +226,7 @@ export default function Game({ session }) {
           )}
         </main>
 
-        <aside className={panelOpen ? 'game-panel open' : 'game-panel'}>
+        <aside id="game-panel" className={panelOpen ? 'game-panel open' : 'game-panel'}>
           <Scoreboard room={room} you={you} live={live} />
 
           <section className="panel-block">

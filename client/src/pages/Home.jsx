@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import http from '../api/http.js';
-import { MODE_LIST, modeName } from '../lib/modes.js';
+import http, { errorMessage } from '../api/http.js';
+import { modeName } from '../lib/modes.js';
+import useAvailableModes from '../lib/useAvailableModes.js';
 import { PALETTE } from '../lib/palette.js';
 import { STATUS_TEXT, number } from '../lib/format.js';
 
@@ -9,6 +10,8 @@ export default function Home() {
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [rooms, setRooms] = useState(null);
+  const [roomsError, setRoomsError] = useState('');
+  const modes = useAvailableModes();
 
   // 10s tải lại 1 lần cho số người không bị cũ
   useEffect(() => {
@@ -17,10 +20,13 @@ export default function Home() {
       http
         .get('/rooms')
         .then((res) => {
-          if (!cancelled) setRooms(res.data);
+          if (!cancelled) {
+            setRooms(res.data);
+            setRoomsError('');
+          }
         })
-        .catch(() => {
-          if (!cancelled) setRooms((old) => old || []);
+        .catch((error) => {
+          if (!cancelled) setRoomsError(errorMessage(error));
         });
     load();
     const timer = setInterval(load, 10_000);
@@ -71,9 +77,9 @@ export default function Home() {
       </section>
 
       <section className="section">
-        <h2>Ba cách chơi trên cùng một bức tranh</h2>
+        <h2>Các chế độ chơi</h2>
         <div className="modes">
-          {MODE_LIST.map((mode) => (
+          {modes.map((mode) => (
             <article key={mode.id} className={'card mode mode-' + mode.id}>
               <h3>{mode.name}</h3>
               <p className="mode-tag">{mode.tagline}</p>
@@ -85,8 +91,9 @@ export default function Home() {
 
       <section className="section">
         <h2>Phòng đang mở</h2>
-        {!rooms && <p className="hint">Đang tải...</p>}
-        {rooms && rooms.length === 0 && (
+        {roomsError && <p className="form-error" role="status">{roomsError}</p>}
+        {!rooms && !roomsError && <p className="hint" role="status">Đang tải phòng...</p>}
+        {rooms && rooms.length === 0 && !roomsError && (
           <p className="hint">
             Chưa có phòng công khai nào. <Link to="/tao-phong">Mở phòng đầu tiên</Link> đi!
           </p>
