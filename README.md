@@ -79,16 +79,21 @@ npm run loadtest -- --clients 1000 --seconds 60
 
 Kết quả đo ngày 14/12 trên laptop i7-8750H, 8 GB RAM, Windows 10. Server và bot chạy chung một máy (qua localhost), tranh 250×250, mỗi bot chờ 5 giây giữa hai lần đặt.
 
-| Số bot | Thời gian | Vào được | Ô/giây | Trễ p50 / p95 / p99 (ms) | Event loop p99 (ms) | RAM server (MB) |
-|---|---|---|---|---|---|---|
-| 200 | 45 s | 200/200 | 37 | 74 / 125 / 133 | 56 | 106 |
-| 500 | 60 s | 500/500 | 89 | 82 / 134 / 143 | 59 | 149 |
-| 1000 | 60 s | 1000/1000 | 166 | 100 / 150 / 163 | 98 | 220 |
+| Số bot | Thời gian | Vào được  | Ô/giây | Trễ p50 / p95 / p99 (ms) | Event loop p99 (ms) | RAM server (MB) |
+| ------ | --------- | --------- | ------ | ------------------------ | ------------------- | --------------- |
+| 200    | 45 s      | 200/200   | 37     | 74 / 125 / 133           | 56                  | 106             |
+| 500    | 60 s      | 500/500   | 89     | 82 / 134 / 143           | 59                  | 149             |
+| 1000   | 60 s      | 1000/1000 | 166    | 100 / 150 / 163          | 98                  | 220             |
 
 - Không bot nào rớt kết nối giữa chừng. Vài ô bị từ chối là do đặt trùng màu ô đang có, không phải lỗi.
 - Trễ được tính từ lúc bot gửi ô tới lúc chính nó nhận lại ô đó trong gói phát cho cả phòng. Server gộp gói 100 ms một lần nên trung bình đã có sẵn khoảng 50 ms chờ.
 - Trên Windows bộ hẹn giờ có độ phân giải khoảng 15 ms nên event loop lúc không tải cũng đã đo ra khoảng 30 ms.
 - Bot chiếm CPU chung với server nên số đo này hơi bất lợi cho server. Đo trên máy chủ thật với bot chạy từ máy khác: issue #23.
+
+| Môi trường | Bot vào phòng | Rớt giữa chừng | Ô/giây | Trễ đặt ô → thấy ô, p50 / p95 / p99 | Event loop p99 cao nhất | RAM server cao nhất |
+| Local | 1.000/1.000 | 0 | 166 | 100 / 150 / 163 ms | 98 ms | 220 MB |
+| Azure East Asia qua HTTPS | 1.000/1.000 | 0 | 157 | 206 / 403 / 729 ms | 157,3 ms | 200 MB |
+Nhận xét: Azure xử lý trung bình 157 ô/giây, thấp hơn local khoảng 5,4%. Khác biệt rõ nhất ở các thao tác chậm: p95 tăng từ 150 lên 403 ms, p99 từ 163 lên 729 ms. Đây là độ trễ từ lúc bot gửi ô đến khi thấy ô được phát lại, bao gồm cả đường truyền từ laptop đến Azure. Trong lượt Azure, bot đặt thành công 12.594 ô và có 49 lượt đặt bị từ chối; số kết nối bị rớt vẫn là 0.
 
 ## Deploy
 
