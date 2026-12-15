@@ -69,7 +69,9 @@ a {
   color: inherit;
   text-decoration-color: var(--accent);
   text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
+  /* hạ gạch chân xuống dưới dấu nặng và đuôi g, p, y, không thì trình duyệt tự ngắt gạch thành từng khúc */
+  text-underline-offset: 0.35em;
+  text-decoration-skip-ink: none;
 }
 a:hover {
   color: var(--accent);
