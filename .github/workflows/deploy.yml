@@ -87,7 +87,7 @@ jobs:
           git merge --ff-only "$sha"
           test "$(git rev-parse HEAD)" = "$sha"
           sudo -n docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
-          curl -fsS --retry 8 --retry-connrefused --retry-delay 2 \
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 2 \
             --resolve cham.eastasia.cloudapp.azure.com:443:127.0.0.1 \
             https://cham.eastasia.cloudapp.azure.com/api/health
           echo
